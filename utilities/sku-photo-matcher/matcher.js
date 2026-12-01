@@ -60,11 +60,13 @@ function indexProducts(text, column) {
     const numbered = underscorePrefixes.get(prefix);
     underscorePrefixes.set(prefix, numbered ? numbered.concat(candidates) : candidates);
   }
-  return {products, byStyle, awCodes};
+  const fieldNames = headers.map(name => name.trim().toLowerCase());
+  const awExport = fieldNames[column] === 'product code' && fieldNames.includes('family code') && fieldNames.includes('images');
+  return {products, byStyle, awCodes, awExport};
 }
 
 export function matchPhotos(csv, column, names) {
-  const {products, byStyle, awCodes} = indexProducts(csv, column);
+  const {products, byStyle, awCodes, awExport} = indexProducts(csv, column);
   checkSize(names, 'Filename list');
   const paths = names.split(/\r\n|\r|\n/).filter(line => line.trim());
   if (paths.length === 0) throw new Error('Choose photos or paste their filenames.');
@@ -87,10 +89,12 @@ export function matchPhotos(csv, column, names) {
       continue;
     }
     const prefix = stem.slice(0, suffix.index).normalize('NFC').toLowerCase();
-    const awFormat = suffix[1] === '_' && prefix.endsWith('_');
-    const aw = awFormat ? awCodes.get(prefix.slice(0, -1)) : undefined;
+    const doubleUnderscore = suffix[1] === '_' && prefix.endsWith('_');
+    const singleAw = awExport && suffix[1] === '_' && !doubleUnderscore;
+    const awFormat = doubleUnderscore || singleAw;
+    const aw = awFormat ? awCodes.get(doubleUnderscore ? prefix.slice(0, -1) : prefix) : undefined;
     const position = suffix[2].length <= 6 ? Number(suffix[2]) : 0;
-    const candidates = position ? byStyle.get(suffix[1]).get(prefix) : aw;
+    const candidates = position && !singleAw ? byStyle.get(suffix[1]).get(prefix) : aw;
     if (!candidates) {
       const detail = !position && !awFormat
         ? 'Use a positive photo position of up to six digits.'

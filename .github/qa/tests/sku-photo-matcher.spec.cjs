@@ -75,6 +75,18 @@ test('double underscores preserve existing trailing-underscore SKUs and report c
   expect(report).toContain('Needs review\tKit-1 / KIT-1\tkit-1__1234567.png');
 });
 
+test('full AW exports match single underscores by literal product code and keep absent codes unmatched', async ({page}) => {
+  await page.locator('#csv').fill('Product code,Family code,Images\nBottle-01,Bottle,\nBottle-02,Bottle,');
+  await page.locator('#skuColumn').selectOption({label: 'Product code'});
+  await page.locator('#names').fill('bottle-01_0001234.jpeg\nbottle-02_54489.jpeg\nbottle-03_54492.jpeg\nbottle_02_54489.jpeg');
+  await page.locator('#match').click();
+  const report = await downloadReport(page);
+  expect(report).toContain('Matched\tBottle-01\tbottle-01_0001234.jpeg\tAW Dropship photo number 0001234.');
+  expect(report).toContain('Matched\tBottle-02\tbottle-02_54489.jpeg\tAW Dropship photo number 54489.');
+  expect(report).toContain('Unmatched photo\t\tbottle-03_54492.jpeg');
+  expect(report).toContain('Unmatched photo\t\tbottle_02_54489.jpeg');
+});
+
 test('an extracted AW folder matches the selected Product code column', async ({page}, testInfo) => {
   const folder = testInfo.outputPath('photos');
   fs.mkdirSync(folder, {recursive: true});
