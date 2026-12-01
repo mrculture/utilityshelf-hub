@@ -25,6 +25,7 @@ function indexProducts(text, column) {
   const headers = readColumns(text);
   if (!Number.isInteger(column) || column < 0 || column >= headers.length) throw new Error('Choose the SKU column.');
   const products = new Map();
+  const awCodes = new Map();
   const byStyle = new Map(separators.map(separator => [separator, new Map()]));
   const rows = csvRows(text);
   rows.next();
@@ -40,6 +41,8 @@ function indexProducts(text, column) {
     const literalPrefix = sku.trim().normalize('NFC').toLowerCase();
     const words = literalPrefix.match(/[\p{L}\p{N}\p{M}]+/gu);
     if (!words || !/[\p{L}\p{N}]/u.test(sku) || /[\\/]/.test(sku)) continue;
+    if (!awCodes.has(literalPrefix)) awCodes.set(literalPrefix, []);
+    awCodes.get(literalPrefix).push(product);
     for (const [separator, groups] of byStyle) {
       // Existing stock photos can keep the original SKU. Filename Cleaner also joins its words using this separator.
       for (const prefix of new Set([literalPrefix, words.join(separator)])) {
@@ -49,18 +52,26 @@ function indexProducts(text, column) {
     }
   }
   if (!products.size) throw new Error('Add at least one product row beneath the CSV header.');
-  return {products, byStyle};
+  // BOX__1 can mean AW code BOX, or position 1 for a literal SKU ending in "_".
+  // Keep both candidates in the numbered lookup so an overlap goes to review.
+  const underscorePrefixes = byStyle.get('_');
+  for (const [code, candidates] of awCodes) {
+    const prefix = code + '_';
+    const numbered = underscorePrefixes.get(prefix);
+    underscorePrefixes.set(prefix, numbered ? numbered.concat(candidates) : candidates);
+  }
+  return {products, byStyle, awCodes};
 }
 
 export function matchPhotos(csv, column, names) {
-  const {products, byStyle} = indexProducts(csv, column);
+  const {products, byStyle, awCodes} = indexProducts(csv, column);
   checkSize(names, 'Filename list');
   const paths = names.split(/\r\n|\r|\n/).filter(line => line.trim());
   if (paths.length === 0) throw new Error('Choose photos or paste their filenames.');
   if (paths.length > MAX_ENTRIES) throw new Error('Use up to 5,000 filenames per check.');
 
   const findings = [];
-  const positions = new Map();
+  const references = new Map();
   const ambiguousGroups = new Map();
   for (const path of paths) {
     const basename = path.split(/[\\/]/).at(-1);
@@ -70,16 +81,21 @@ export function matchPhotos(csv, column, names) {
       continue;
     }
     const stem = basename.slice(0, extension.index);
-    const suffix = /([-_ ])([0-9]{1,6})$/u.exec(stem);
-    const position = suffix && Number(suffix[2]);
-    if (!position) {
-      findings.push({kind: 'Unmatched photo', path, sku: '', detail: 'Expected a SKU followed by a separator and a positive position.'});
+    const suffix = /([-_ ])([0-9]+)$/u.exec(stem);
+    if (!suffix) {
+      findings.push({kind: 'Unmatched photo', path, sku: '', detail: 'Expected a numbered photo filename or an AW Dropship product code followed by __ and digits.'});
       continue;
     }
     const prefix = stem.slice(0, suffix.index).normalize('NFC').toLowerCase();
-    const candidates = byStyle.get(suffix[1]).get(prefix);
+    const awFormat = suffix[1] === '_' && prefix.endsWith('_');
+    const aw = awFormat ? awCodes.get(prefix.slice(0, -1)) : undefined;
+    const position = suffix[2].length <= 6 ? Number(suffix[2]) : 0;
+    const candidates = position ? byStyle.get(suffix[1]).get(prefix) : aw;
     if (!candidates) {
-      findings.push({kind: 'Unmatched photo', path, sku: '', detail: 'No catalogue SKU has this prefix.'});
+      const detail = !position && !awFormat
+        ? 'Use a positive photo position of up to six digits.'
+        : 'No catalogue SKU matches this filename prefix.';
+      findings.push({kind: 'Unmatched photo', path, sku: '', detail});
       continue;
     }
     if (candidates.length > 1) {
@@ -96,24 +112,28 @@ export function matchPhotos(csv, column, names) {
       continue;
     }
     const product = candidates[0];
-    if (!positions.has(product)) positions.set(product, new Map());
-    const productPositions = positions.get(product);
-    if (!productPositions.has(position)) productPositions.set(position, []);
-    const finding = {kind: 'Matched', path, sku: product.sku, detail: 'Position ' + position + '.'};
+    // Supplier numbers are opaque text. Ordinary positions are integers, so 01 equals 1.
+    const reference = aw ? suffix[2] : position;
+    if (!references.has(product)) references.set(product, new Map());
+    const productReferences = references.get(product);
+    if (!productReferences.has(reference)) productReferences.set(reference, []);
+    const detail = aw ? 'AW Dropship photo number ' + reference + '.' : 'Position ' + position + '.';
+    const finding = {kind: 'Matched', path, sku: product.sku, detail};
     findings.push(finding);
-    productPositions.get(position).push(finding);
+    productReferences.get(reference).push(finding);
   }
 
   if (findings.every(finding => finding.kind === 'Skipped')) throw new Error('Choose at least one JPG, JPEG, PNG or WebP filename.');
-  for (const [product, numbered] of positions) {
-    for (const [position, photos] of numbered) {
+  for (const [product, productReferences] of references) {
+    for (const [reference, photos] of productReferences) {
       if (photos.length === 1) {
         product.matched = true;
       } else {
         product.review = true;
         for (const photo of photos) {
           photo.kind = 'Needs review';
-          photo.detail = photos.length + ' filenames claim position ' + position + '.';
+          const label = typeof reference === 'string' ? 'share AW Dropship photo number ' : 'claim position ';
+          photo.detail = photos.length + ' filenames ' + label + reference + '.';
         }
       }
     }

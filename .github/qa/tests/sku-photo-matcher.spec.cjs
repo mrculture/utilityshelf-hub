@@ -37,6 +37,57 @@ async function downloadReport(page) {
   return fs.readFileSync(await download.path(), 'utf8');
 }
 
+test('AW exports match literal product codes and keep supplier photo numbers separate from positions', async ({page}) => {
+  await page.locator('#csv').fill('Title,Product code\nMug,ABC-01\nCup,ABC-010\nSmall,0012\nLarge,12');
+  await page.locator('#skuColumn').selectOption({label: 'Product code'});
+  const files = [
+    'aw/photos/abc-01__12345.jpg', 'abc-01-12345.JPG', 'ABC-010__001234567890123456789.PNG',
+    '0012__0001.webp', '12__0001.jpeg', 'ABC-01__12346.jpg', 'abc-01__12346.png',
+    'abc_01__12345.jpg', 'abc-011__12345.jpg', 'abc-01__12x.jpg', 'abc-01__12345.txt',
+    'abc-01-1234567.jpg', 'abc-01-0.jpg',
+  ];
+  await page.locator('#names').fill(files.join('\n'));
+  await page.locator('#match').click();
+  await expect(page.locator('#summary')).toContainText('5 matched, 5 unmatched, 2 needing review, 1 skipped');
+  await expect(finding(page, files[0])).toContainText('AW Dropship photo number 12345.');
+  await expect(finding(page, files[1])).toContainText('Position 12345.');
+  const report = await downloadReport(page);
+  expect(report).toContain('Matched\tABC-01\t' + files[0]);
+  expect(report).toContain('Matched\tABC-010\t' + files[2] + '\tAW Dropship photo number 001234567890123456789.');
+  expect(report).toContain('Matched\t0012\t' + files[3]);
+  expect(report).toContain('Matched\t12\t' + files[4]);
+  for (const filename of files.slice(5, 7)) {
+    expect(report).toContain('Needs review\tABC-01\t' + filename + '\t2 filenames share AW Dropship photo number 12346.');
+  }
+});
+
+test('double underscores preserve existing trailing-underscore SKUs and report competing interpretations', async ({page}) => {
+  await page.locator('#csv').fill('SKU\nBOX_');
+  await page.locator('#names').fill('BOX__1.jpg');
+  await page.locator('#match').click();
+  await expect(finding(page, 'BOX__1.jpg')).toContainText('Position 1.');
+  await page.locator('#csv').fill('SKU\nBOX_\nBOX\nKit-1\nKIT-1');
+  await page.locator('#names').fill('BOX__1.jpg\nkit-1__1234567.png');
+  await page.locator('#match').click();
+  await expect(page.locator('#summary')).toContainText('0 with confirmed photos, 0 missing photos, 4 awaiting review');
+  const report = await downloadReport(page);
+  expect(report).toContain('Needs review\tBOX_ / BOX\tBOX__1.jpg');
+  expect(report).toContain('Needs review\tKit-1 / KIT-1\tkit-1__1234567.png');
+});
+
+test('an extracted AW folder matches the selected Product code column', async ({page}, testInfo) => {
+  const folder = testInfo.outputPath('photos');
+  fs.mkdirSync(folder, {recursive: true});
+  fs.writeFileSync(path.join(folder, 'abc-01__12345.jpg'), '');
+  const csv = 'Name,Product code\nPractice item,ABC-01';
+  await page.locator('#csvFile').setInputFiles({name: 'products.csv', mimeType: 'text/csv', buffer: Buffer.from(csv)});
+  await page.locator('#skuColumn').selectOption({label: 'Product code'});
+  await page.locator('#folder').setInputFiles(folder);
+  await page.locator('#match').click();
+  await expect(page.locator('#summary')).toContainText('1 with confirmed photos');
+  expect(await downloadReport(page)).toContain('Matched\tABC-01\tphotos/abc-01__12345.jpg\tAW Dropship photo number 12345.');
+});
+
 test('five selected practice photos match the correct CSV SKU, including leading zeros and shared prefixes', async ({page}) => {
   const requests = [];
   page.on('request', request => requests.push(request));
