@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prepare a Puckator CSV for WooCommerce | UtilityShelf</title>
+  <meta name="description" content="Practise with three products. Find a duplicate product code, compare wholesale prices and stock, and map a supplier CSV to draft WooCommerce products.">
+  <link rel="canonical" href="https://utilityshelf.site/guides/puckator-to-woocommerce">
+  <link rel="stylesheet" href="../styles.css?v=20261110-workflows">
+  <style>
+    .mapping-table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+    .mapping-table th, .mapping-table td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--line); }
+    .mapping-table caption { text-align: left; font-weight: bold; padding-bottom: .4rem; }
+  </style>
+</head>
+<body>
+  <header class="site-header"><a class="brand" href="https://utilityshelf.site/"><span class="brand-mark">U</span><span><strong>UtilityShelf</strong><small>Practical browser tools</small></span></a><nav aria-label="Main"><a href="https://utilityshelf.site/#tools">Tools</a><a href="https://utilityshelf.site/guides">Guides</a></nav></header>
+  <main class="article-page"><article class="article-card">
+    <p class="eyebrow">Supplier CSV walkthrough</p>
+    <h1>Prepare a Puckator CSV for WooCommerce</h1>
+    <p>Turn two stock snapshots into an import file for three draft products. Along the way you’ll catch a product code shared by two items, see which item ran out, and choose the price a customer would pay for a mug that costs £4.80 wholesale.</p>
+    <p>The products, codes, quantities and GBP prices in this exercise are invented. The supplier columns follow Puckator’s public feed description. You can complete all the file checks in your browser without a supplier account or shop.</p>
+    <section class="practice-pack" aria-labelledby="files">
+      <h2 id="files">Download the practice files</h2>
+      <ol class="checklist">
+        <li><a download href="samples/puckator-pilot/previous.csv">Previous stock feed (CSV)</a> — the starting prices and quantities.</li>
+        <li><a download href="samples/puckator-pilot/incoming.csv">Incoming stock feed (CSV)</a> — three rows with one repeated product code.</li>
+        <li><a download href="samples/puckator-pilot/reviewed.csv">Reviewed working copy (CSV)</a> — the confirmed code and the seller’s price and draft-status choices.</li>
+        <li><a download href="samples/puckator-pilot/woocommerce-drafts.csv">Expected WooCommerce file (CSV)</a> — compare this with your own export at the end.</li>
+      </ol>
+    </section>
+    <h2>1. Check the incoming file</h2>
+    <p>Open <a href="https://csv-import-checker.utilityshelf.site/?test-mode=1">CSV Import Checker</a>. Choose <strong>Open a CSV file</strong>, select <code>incoming.csv</code> and click <strong>Check CSV</strong>. Expect a pass with four columns and three data rows. The comma in “Harbour mug, blue” stays inside the name because the field is quoted. A repeated product code can still pass this check of the file’s structure.</p>
+    <h2>2. Find the code shared by two products</h2>
+    <p>In <a href="https://utilityshelf.site/utilities/supplier-csv-compare/?test-mode=1">Supplier CSV Compare</a>, open <code>previous.csv</code> as the previous file and <code>incoming.csv</code> as the latest. Select <strong>Read headers</strong>. On both sides choose <strong>Product Code</strong> for SKU, <strong>Price</strong> for price and <strong>Stock Level</strong> for stock. Select <strong>Compare by SKU</strong>.</p>
+    <p>The comparison stops at line 4. The notebook and dish both have <code>PILOT-02</code>. In this exercise the supplier confirms the dish should be <code>PILOT-03</code>. For a real feed, confirm the identifier with the supplier before editing a copy. Both products need their own row.</p>
+    <p>Keep the previous file in place and replace the latest file with <code>reviewed.csv</code>. Read the headers, select the same three columns and compare again. Expect two changed products and no additions or removals. The mug’s wholesale price rises from £4.50 to £4.80 and its stock drops from 12 to 9. The notebook falls from 8 to 0. The dish stays at £5.00 with 4 units.</p>
+    <h2>3. Decide the shop price and quantity</h2>
+    <p>Puckator describes <strong>Price</strong> as its first-tier net wholesale price in GBP, excluding VAT. The reviewed file keeps that cost and adds <strong>Shop price</strong>. For the mug the example seller chose £12.00. Use your own selling prices, store currency and price-entry tax settings when preparing a real file. The practice seller chose to offer the quantities in this snapshot. Decide how much you can fulfil before copying supplier stock into your shop. <a href="https://www.puckator.co.uk/customer-product-data-feed">Puckator’s feed fields and download options</a>.</p>
+    <p>The other added field, <strong>Shop status</strong>, contains <code>-1</code> for every row. WooCommerce reads this as draft. The notebook’s stock stays at zero. Keep <code>0012</code> as text when editing the file in a spreadsheet so it retains both leading zeros.</p>
+    <h2>4. Build the WooCommerce CSV</h2>
+    <p>Open <code>reviewed.csv</code> in <a href="https://utilityshelf.site/utilities/csv-column-mapper/?test-mode=1">CSV Column Mapper</a>. Paste this line into <strong>Destination headings</strong> and select <strong>Set up mapping</strong>.</p>
+    <pre class="example-block"><code>SKU,Name,Regular price,Stock,Published</code></pre>
+    <table class="mapping-table">
+      <caption>Choose a source for each WooCommerce column</caption>
+      <thead><tr><th scope="col">Destination</th><th scope="col">Source in reviewed.csv</th><th scope="col">Mug row</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">SKU</th><td>Product Code</td><td>0012</td></tr>
+        <tr><th scope="row">Name</th><td>Name</td><td>Harbour mug, blue</td></tr>
+        <tr><th scope="row">Regular price</th><td>Shop price</td><td>12.00</td></tr>
+        <tr><th scope="row">Stock</th><td>Stock Level</td><td>9</td></tr>
+        <tr><th scope="row">Published</th><td>Shop status</td><td>-1</td></tr>
+      </tbody>
+    </table>
+    <p>Tick <strong>Required value</strong> on all five destination columns for this exercise and <strong>Check duplicates</strong> on SKU. Set the numeric rule on Regular price to <strong>Price</strong> and on Stock to <strong>Stock</strong>. Select <strong>Build mapped CSV</strong>. Expect three output rows, five destination columns, and no missing values, duplicate SKUs or numeric issues. The unused supplier <strong>Price</strong> column should appear among the omissions. Select <strong>Download full CSV</strong>.</p>
+    <h2>5. Verify the export and try three drafts</h2>
+    <p>Compare your download with <a download href="samples/puckator-pilot/woocommerce-drafts.csv">the expected WooCommerce file</a>. Check the mug’s SKU and £12.00 selling price, the notebook’s zero stock and the dish’s corrected code. Run CSV Import Checker again on your downloaded export. Expect five columns and three data rows.</p>
+    <p>In <a href="https://utilityshelf.site/utilities/csv-formula-checker/?test-mode=1">CSV Formula Checker</a>, open your export, keep the comma separator and select <strong>Check fields</strong>. Expect three flags among 20 fields, including the header. Each flag should point to <strong>Published</strong> in column 5. Inspect each value and keep the intended <code>-1</code> draft setting.</p>
+    <p>If you have a WooCommerce test shop, check that these three SKUs are unused. Go to <strong>Products → All Products → Import</strong>, choose your exported CSV and leave <strong>Update existing products</strong> unchecked. Continue to column mapping, verify all five headings against the table above, then run the importer. In Products, find all three drafts and open the mug to verify its SKU, regular price and stock. Use a fresh feed and your shop’s current template when preparing real products. <a href="https://woocommerce.com/document/product-csv-importer-exporter/">WooCommerce’s built-in importer and column definitions</a>.</p>
+  </article></main>
+  <footer><div class="footer-inner"><p>UtilityShelf · Practical browser tools</p><nav aria-label="Footer"><a href="https://utilityshelf.site/privacy">Privacy</a><a href="https://utilityshelf.site/contact">Contact</a></nav></div></footer>
+</body>
+</html>
